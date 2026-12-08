@@ -1,87 +1,36 @@
-/* const req = await fetch('http://localhost:8787/api/admin/mangas', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json'},
-    body: JSON.stringify({slug: 'teste3', title: 'Manga de Teste 3'}),
-})
+// Rode com o servidor ligado: bun --env-file=.dev.vars teste.ts
+const BASE = 'http://localhost:8787'
+const auth = { Authorization: `Bearer ${Bun.env.ADMIN_TOKEN}` }
+const imagem = new Uint8Array([1, 2, 3]) // bytes falsos: a rota nao abre a imagem
+let falhas = 0
 
-console.log(req.status, await req.json())
+async function espera(nome: string, status: number, caminho: string, init: RequestInit) {
+    const res = await fetch(BASE + caminho, init)
+    const ok = res.status === status
+    if (!ok) falhas++
+    console.log(ok ? 'ok   ' : 'FALHA', nome, ok ? '' : `(esperado ${status}, veio ${res.status})`)
+}
 
-const req2 = await fetch('http://localhost:8787/api/admin/mangas', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization' : 'tokenerrado'},
-    body: JSON.stringify({slug: 'teste3', title: 'Manga de Teste 3'}),
-})
+const post = (body: object, headers: Record<string, string> = auth) =>
+    ({ method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body) })
+const put = (tipo = 'image/webp') =>
+    ({ method: 'PUT', headers: { 'Content-Type': tipo, ...auth }, body: imagem })
 
-console.log(req2.status, await req2.json())
+const slug = `auto-${Date.now()}` // slug novo a cada rodada, para o teste poder repetir
+const pagina = `/api/admin/manga/${slug}/chapters/1/pages/1`
 
-const req3 = await fetch('http://localhost:8787/api/admin/mangas', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste3', title: 'Manga de Teste 3'}),
-})
+await espera('sem token', 401, '/api/admin/mangas', post({ slug, title: 'Auto' }, {}))
+await espera('cria manga', 201, '/api/admin/mangas', post({ slug, title: 'Teste automatico' }))
+await espera('manga repetido', 409, '/api/admin/mangas', post({ slug, title: 'Teste automatico' }))
+await espera('cria capitulo', 201, '/api/admin/chapters', post({ slug, cap: 1 }))
+await espera('capitulo repetido', 200, '/api/admin/chapters', post({ slug, cap: 1 }))
+await espera('titulo numerico', 400, '/api/admin/chapters', post({ slug, cap: 2, title: 0 }))
+await espera('pagina nova', 201, `${pagina}?w=800&h=1200`, put())
+await espera('pagina repetida', 200, `${pagina}?w=900&h=1300`, put())
+await espera('largura zero', 400, `${pagina}?w=0&h=1200`, put())
+await espera('tipo errado', 400, `${pagina}?w=800&h=1200`, put('text/plain'))
+await espera('capitulo inexistente', 404, `/api/admin/manga/${slug}/chapters/999/pages/1?w=800&h=1200`, put())
+await espera('imagem salva', 200, `/img/${slug}/1/1`, {})
 
-console.log(req3.status, await req3.json())
-
-const req4 = await fetch('http://localhost:8787/api/admin/mangas', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste3', title: 'Manga de Teste 3'}),
-})
-
-console.log(req4.status, await req4.json())
-
-const req5 = await fetch('http://localhost:8787/api/admin/mangas', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste4'}),
-})
-
-console.log(req5.status, await req5.json()) */
-
-const cap1 = await fetch('http://localhost:8787/api/admin/chapters', {
-    method: 'POST',
-    headers: { 'Content-Type' : 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste', cap: 3, title: 'O retorno'}),
-})
-
-console.log(cap1.status, await cap1.json())
-
-const cap2 = await fetch('http://localhost:8787/api/admin/chapters', {
-    method: 'POST',
-    headers: { 'Content-Type' : 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste', cap: 5, title: 0}),
-})
-
-console.log(cap2.status, await cap2.json())
-
-const cap3 = await fetch('http://localhost:8787/api/admin/chapters', {
-    method: 'POST',
-    headers: { 'Content-Type' : 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'nao-existe', cap: 5, title: 0}),
-})
-
-console.log(cap3.status, await cap3.json())
-
-const cap4 = await fetch('http://localhost:8787/api/admin/chapters', {
-    method: 'POST',
-    headers: { 'Content-Type' : 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste', cap: "4", title: 'O retorno'}),
-})
-
-console.log(cap4.status, await cap4.json())
-
-const cap5 = await fetch('http://localhost:8787/api/admin/chapters', {
-    method: 'POST',
-    headers: { 'Content-Type' : 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste', cap: 4}),
-})
-
-console.log(cap5.status, await cap5.json())
-
-const cap6 = await fetch('http://localhost:8787/api/admin/chapters', {
-    method: 'POST',
-    headers: { 'Content-Type' : 'application/json', 'Authorization' : `Bearer ${Bun.env.ADMIN_TOKEN}`},
-    body: JSON.stringify({slug: 'teste', cap: 5, title: 123}),
-})
-
-console.log(cap6.status, await cap6.json())
+console.log(falhas ? `${falhas} falha(s)` : 'tudo certo')
+process.exit(falhas ? 1 : 0)

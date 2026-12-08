@@ -1,5 +1,9 @@
 import { Hono } from 'hono'
 
+function isPositivo(x: number){
+  return Number.isInteger(x) && x > 0;
+}
+
 const app = new Hono<{ Bindings: CloudflareBindings }>()
 
 const Layout = (props: { titulo: string; children: any }) => (
@@ -91,11 +95,41 @@ app.post('/api/admin/chapters', async (c) => {
   catch (error: any){
     const mensagemErro = error?.message || ""
     if (mensagemErro.includes('SQLITE_CONSTRAINT_UNIQUE')){
-      return c.json({erro: 'Capitulo ja foi cadastrado'}, 409)
+      const ch = await c.env.DB.prepare('SELECT * from chapters where manga_id = ? AND cap = ?').bind(manga.id, body.cap).first()
+      return c.json({msg: 'Capitulo ja foi cadastrado', chapter: ch}, 200)
     }
     return c.json({msg: 'nao foi possivel cadastrar o capitulo'}, 500)
   }
 })
 
+app.put('/api/admin/manga/:slug/chapters/:cap/pages/:pag', async (c) => {
+  const cap = Number(c.req.param('cap'))
+  const pag = Number(c.req.param('pag'))
+  const w = Number(c.req.query('w'))
+  const h = Number(c.req.query('h'))
+  const tipo = c.req.header('Content-Type')
+  
+  if (!isPositivo(pag) || !isPositivo(w) || !isPositivo(h) || !Number.isFinite(cap) || !tipo?.startsWith('image/')){
+    return c.json({ erro: 'Algum campo vazio ou com tipo errado'}, 400)
+  }
+
+  const capitulo = await c.env.DB.prepare('SELECT chapters.id from chapters join mangas on mangas.id = chapters.manga_id where mangas.slug = ? AND chapters.cap = ?').bind(c.req.param('slug'), cap).first<{ id: number }>()
+  if (!capitulo){
+    return c.json({ erro: 'O manga ou capitulo nao existe'}, 404)
+  }
+
+  const img = await c.req.arrayBuffer()
+  const filekey = `${c.req.param('slug')}/${cap}/${pag}`
+  const existia = await c.env.DB.prepare('SELECT 1 FROM pages WHERE chapter_id = ? AND pag = ?').bind(capitulo.id, pag).first()
+
+  await c.env.IMAGES.put(filekey, img, { httpMetadata: { contentType: tipo } })
+  await c.env.DB.prepare(`INSERT INTO pages (chapter_id, pag, file_key, width, height) VALUES (?, ?, ?, ?, ?)
+    ON CONFLICT (chapter_id, pag) DO UPDATE SET width = excluded.width, height = excluded.height`)
+    .bind(capitulo.id, pag, filekey, w, h).run()
+
+  return existia
+    ? c.json({ msg: 'Pagina atualizada' }, 200)
+    : c.json({ msg: 'Pagina criada' }, 201)
+})
 
 export default app
